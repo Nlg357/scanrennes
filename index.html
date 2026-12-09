@@ -101,7 +101,7 @@ hr{border:0;border-top:1px solid var(--line);margin:11px 0}
 <div id="map"></div>
 <header>
   <div class="brand"><div class="mark">M</div><div><b>ScanRennes</b><small>le réseau STAR en direct</small></div></div>
-  <div class="live"><span class="dot"></span><span id="clock">--:--</span> · <b id="cnt">0</b> rames</div>
+  <div class="live"><span class="dot"></span><span id="clock">--:--</span> · <b id="cnt">horaires STAR</b></div>
 </header>
 <aside>
   <h2>Lignes</h2>
@@ -117,6 +117,10 @@ hr{border:0;border-top:1px solid var(--line);margin:11px 0}
     <button class="chip" id="aerial">Vue aerienne</button>
     <button class="chip" id="td">Vue 3D</button>
   </div>
+  <hr>
+  <h2>Prochains passages</h2>
+  <div class="itin"><select id="pst"></select></div>
+  <div class="note" id="pres">Chargement des horaires…</div>
   <hr>
   <h2>Dans la rame</h2>
   <div class="toggles">
@@ -190,7 +194,7 @@ map.on("load",()=>{
       .setHTML('<div class="pop"><b>'+esc(p.nom)+'</b><span>Ligne '+p.line+'</span>'+(window.liveFor?window.liveFor(p.nom,p.line):"")+'</div>').addTo(map);});
   map.on("click","rames",e=>{const p=e.features[0].properties;
     new maplibregl.Popup({offset:10}).setLngLat(e.features[0].geometry.coordinates)
-      .setHTML('<div class="pop"><b>Rame ligne '+esc(p.line)+'</b><span>vers '+esc(p.dest)+'</span></div>').addTo(map);});
+      .setHTML('<div class="pop"><b>Rame ligne '+esc(p.line)+" vers "+esc(p.dest)+'</b><span>'+(p.next?("prochain arrêt "+esc(p.next)+" à "+esc(p.heure)+"<br><small>position temps réel STAR</small>"):"position estimée")+'</span></div>').addTo(map);});
   ["st","rames"].forEach(l=>{map.on("mouseenter",l,()=>map.getCanvas().style.cursor="pointer");
     map.on("mouseleave",l,()=>map.getCanvas().style.cursor="");});
   // vues
@@ -246,6 +250,7 @@ function cumul(coords){
 }
 const GEO={}; const TOT={};
 for(const k in SHAPES){GEO[k]=cumul(SHAPES[k]);TOT[k]=GEO[k][GEO[k].length-1];}
+window.GEO=GEO; window.SHAPESREF=SHAPES;
 function at(coords,cum,f){
   const target=f*cum[cum.length-1];
   let i=1; while(i<cum.length&&cum[i]<target) i++;
@@ -258,9 +263,9 @@ let t0=Date.now();
 function animate(){
   const now=Date.now(); const s=(now-t0)/1000;
   document.getElementById("clock").textContent=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
-  const feats=[]; let n=0;
+  let feats=[]; let n=0;
   const onL=new Set(Array.prototype.map.call(document.querySelectorAll("aside input:checked"),function(i){return i.dataset.line;}));
-  for(const l of ["a","b"]){
+  for(const l of (window.RAMES_OFF?[]:["a","b"])){
     if(!onL.has(l)) continue;
     const key=l==="a"?"7-1001":"7-1002"; const hw=LIGNES[l].headway;
     const dur=LIGNES[l].duree; const nb=Math.max(2,Math.round(dur/hw));
@@ -276,9 +281,10 @@ function animate(){
       n++;
     }
   }
+  if(window.ramesReel){ const rf=window.ramesReel(onL); if(rf&&rf.length){ feats=rf; n=rf.length; } }
   const src=map.getSource("rames");
   if(src) src.setData({type:"FeatureCollection",features:feats});
-  document.getElementById("cnt").textContent=n;
+  if(!window.RAMES_OFF) document.getElementById("cnt").textContent=n;
   requestAnimationFrame(animate);
 }
 document.addEventListener("change",e=>{
@@ -408,47 +414,151 @@ document.addEventListener("change",e=>{
 })();
 </script>
 <script>
+window.RAMES_OFF=true;
 (function(){
-  var LIVE={};
-  function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\u2013\u2014-]/g,"-").replace(/\s+/g," ").trim();}
-  function hm(t){return t?t.slice(11,16):"";}
+  var RAW={}, RDY=false, CACHE={};
+  function alpha(s){return (s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");}
+  function ms(t){return t?new Date(t.replace(" ","T")).getTime():0;}
+  function hhmm(d){var p=function(x){return (x<10?"0":"")+x;};return p(d.getHours())+":"+p(d.getMinutes());}
   function load(){
     fetch("https://data.explore.star.fr/api/explore/v2.1/catalog/datasets/tco-metro-circulation-deux-prochains-passages-tr/records?limit=100")
       .then(function(r){return r.json();}).then(function(j){
-        var L={};
+        var L={a:[],b:[]};
         (j.results||[]).forEach(function(r){
           var l=(r.nomcourtligne||"").toLowerCase();
           if(l!=="a"&&l!=="b") return;
-          var k=l+"|"+norm(r.nomarret);
-          if(!L[k]) L[k]=[];
-          if(r.arriveefirsttrain) L[k].push({t:r.arriveefirsttrain,d:r.destination});
-          if(r.arriveesecondtrain) L[k].push({t:r.arriveesecondtrain,d:r.destination});
+          L[l].push(r);
         });
-        LIVE=L;
+        RAW=L; RDY=true;
         var f=document.getElementById("liveflag");
-        if(f){ f.textContent="horaires temps réel STAR"; f.style.color="#16c784"; }
+        if(f){f.textContent="positions temps réel STAR";f.style.color="#16c784";}
       }).catch(function(){
         var f=document.getElementById("liveflag");
-        if(f){ f.textContent="horaires théoriques (temps réel indisponible)"; }
+        if(f){f.textContent="horaires théoriques (temps réel indisponible)";}
       });
   }
-  window.liveFor=function(nom,line){
-    var a=LIVE[line+"|"+norm(nom)];
-    if(!a||!a.length) return "";
-    a.sort(function(x,y){return x.t<y.t?-1:1;});
-    var out={},order=[];
-    a.forEach(function(e){
-      var d=e.d||"?";
-      if(!out[d]){out[d]=[];order.push(d);}
-      if(out[d].length<2) out[d].push(hm(e.t));
+  function proj(coords,cum,pt){
+    var best=1e9,bs=0,k=Math.cos(48.11*Math.PI/180);
+    for(var i=1;i<coords.length;i++){
+      var A=coords[i-1],B=coords[i];
+      var dx=(B[0]-A[0])*k, dy=B[1]-A[1];
+      var vx=(pt[0]-A[0])*k, vy=pt[1]-A[1];
+      var L2=dx*dx+dy*dy; if(!L2) continue;
+      var t=(vx*dx+vy*dy)/L2; if(t<0)t=0; if(t>1)t=1;
+      var px=vx-t*dx, py=vy-t*dy, d=px*px+py*py;
+      if(d<best){best=d; bs=cum[i-1]+t*(cum[i]-cum[i-1]);}
+    }
+    return bs;
+  }
+  function geo(l){
+    if(CACHE[l]) return CACHE[l];
+    var key=l==="a"?"7-1001":"7-1002";
+    var coords=window.SHAPESREF[key], cum=window.GEO[key];
+    var ss=window.STATIONS[l].map(function(st){ return proj(coords,cum,[st[1],st[2]]); });
+    CACHE[l]={coords:coords,cum:cum,total:cum[cum.length-1],ss:ss};
+    return CACHE[l];
+  }
+  function atF(g,f){
+    var target=f*g.total,i=1;
+    while(i<g.cum.length && g.cum[i]<target) i++;
+    if(i>=g.cum.length) return g.coords[g.coords.length-1];
+    var t=(target-g.cum[i-1])/((g.cum[i]-g.cum[i-1])||1);
+    var A=g.coords[i-1],B=g.coords[i];
+    return [A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t];
+  }
+  window.ramesReel=function(onL){
+    if(!RDY) return null;
+    var now=Date.now(), out=[];
+    ["a","b"].forEach(function(l){
+      if(onL && !onL.has(l)) return;
+      var sts=window.STATIONS[l], g=geo(l), n=sts.length;
+      var recs=RAW[l]||[];
+      var step=(l==="a"?1560:1980)/(n-1);
+      [0,1].forEach(function(sens){
+        var seq=[]; for(var q=0;q<n;q++) seq.push(sens===0?q:n-1-q);
+        var times=seq.map(function(idx){
+          var al=alpha(sts[idx][0]), arr=[];
+          recs.forEach(function(r){
+            if(+r.sens!==sens) return;
+            var bl=alpha(r.nomarret);
+            if(bl===al || bl.indexOf(al)===0 || al.indexOf(bl)===0){
+              if(r.arriveefirsttrain) arr.push(ms(r.arriveefirsttrain));
+              if(r.arriveesecondtrain) arr.push(ms(r.arriveesecondtrain));
+            }
+          });
+          return arr.sort(function(x,y){return x-y;});
+        });
+        var chains=[];
+        (times[0]||[]).forEach(function(t0){
+          if(chains.some(function(c){return Math.abs(c[0].t-t0)<60000;})) return;
+          var ch=[{i:seq[0],t:t0}], cur=t0;
+          for(var i=1;i<n;i++){
+            if(!times[i].length){ cur+=step*1000; continue; }
+            var best=null,bd=1e9;
+            times[i].forEach(function(c){var d=Math.abs(c-(cur+step*1000)); if(d<bd){bd=d;best=c;}});
+            if(best===null||bd>180000) break;
+            ch.push({i:seq[i],t:best}); cur=best;
+          }
+          if(ch.length>=3) chains.push(ch);
+        });
+        chains.forEach(function(ch){
+          for(var k=0;k<ch.length-1;k++){
+            if(now>=ch[k].t && now<=ch[k+1].t){
+              var f=(now-ch[k].t)/((ch[k+1].t-ch[k].t)||1);
+              var sA=g.ss[ch[k].i], sB=g.ss[ch[k+1].i];
+              var c=atF(g,Math.min(0.999,Math.max(0.001,(sA+f*(sB-sA))/g.total)));
+              var dest=sens===0?sts[n-1][0]:sts[0][0];
+              out.push({type:"Feature",properties:{line:l,couleur:l==="a"?"#ff3547":"#16c784",
+                dest:dest,next:sts[ch[k+1].i][0],heure:hhmm(new Date(ch[k+1].t))},
+                geometry:{type:"Point",coordinates:c}});
+            }
+          }
+        });
+      });
     });
-    var html='<span style="display:block;margin-top:6px;color:#8fa3b8;font-size:11px">Temps réel STAR</span>';
-    order.slice(0,2).forEach(function(d){
-      html+='<span style="display:block;font-size:11.5px">vers '+d+' : '+out[d].join(" · ")+'</span>';
-    });
-    return html;
+    return out;
   };
-  load(); setInterval(load,60000);
+  window.nextFor=function(nom,line){
+    var arr=[];
+    (RAW[line]||[]).forEach(function(r){
+      var al=alpha(nom), bl=alpha(r.nomarret);
+      if(bl===al||bl.indexOf(al)===0||al.indexOf(bl)===0){
+        if(r.arriveefirsttrain) arr.push({d:r.destination,t:r.arriveefirsttrain});
+        if(r.arriveesecondtrain) arr.push({d:r.destination,t:r.arriveesecondtrain});
+      }
+    });
+    arr.sort(function(x,y){return x.t<y.t?-1:1;});
+    return arr.slice(0,4);
+  };
+  function board(){
+    var sel=document.getElementById("pst"), el=document.getElementById("pres");
+    if(!sel||!el||!sel.value) return;
+    var v=sel.value.split("|");
+    var arr=window.nextFor(v[1],v[0]);
+    if(!arr.length){el.textContent="Pas d'horaire réel disponible.";return;}
+    var html="";
+    var seen={};
+    arr.forEach(function(x){
+      var d=x.d||"?", t=x.t.slice(11,16);
+      if(seen[d] && seen[d]>=2) return;
+      seen[d]=(seen[d]||0)+1;
+      html+="<span>"+d+" : "+t+"</span><br>";
+    });
+    el.innerHTML=html;
+  }
+  function fill(){
+    var sel=document.getElementById("pst");
+    if(!sel||sel.options.length||!window.STATIONS) return;
+    var o="";
+    ["a","b"].forEach(function(l){
+      window.STATIONS[l].forEach(function(s){ o+='<option value="'+l+'|'+s[0]+'">'+s[0]+" (ligne "+l+")</option>"; });
+    });
+    sel.innerHTML=o; sel.selectedIndex=0;
+    sel.addEventListener("change",board);
+    board();
+  }
+  load(); setInterval(function(){ load(); },45000);
+  setInterval(function(){ fill(); board(); },2000);
 })();
 </script>
 <script>
