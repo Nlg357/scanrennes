@@ -302,6 +302,11 @@
     ["Saint-Jacques – Gaîté", -1.70388, 48.09184]
   ];
 
+  var BLOCKS = {
+    a: ["607","608","379","378","603","560"],
+    b: ["081","625","744","630","628","739"]
+  };
+
   var RANK = {"Sainte-Anne":2,"Gares":2,"J.F. Kennedy":2,"La Poterie":2,"Cesson – Viasilva":2,"Saint-Jacques – Gaîté":2,
     "République":1,"Charles de Gaulle":1,"Pontchaillou":1,"Les Gayeulles":1,"Clemenceau":1,"Jules Ferry":1,"Villejean – Université":1};
 
@@ -481,10 +486,15 @@
       var cycle = 2*TL.total + 90;
       var count = Math.max(4, Math.min(7, Math.round(cycle/(TL.headway*3))));
       for (var c2=0;c2<count;c2++){
-        var tr = {line:tk, offset:c2*cycle/count, index:trains.length};
+        var list = BLOCKS[tk] || ["100"];
+        var tr = {line:tk, offset:c2*cycle/count, index:trains.length, num:list[c2 % list.length]};
         var g = el("g",{"class":"train", cursor:"pointer"});
         var body = el("rect",{x:-9,y:-3.6,width:18,height:7.2,rx:3.6,fill:TL.color,stroke:"#fff","stroke-width":1.3});
         g.appendChild(body);
+        var tnum = el("text",{x:0, y:13, "text-anchor":"middle", "class":"tnum", "font-size":9, "font-weight":700, fill:"#eef2f8", stroke:"rgba(4,8,14,.9)", "stroke-width":3, "paint-order":"stroke", "pointer-events":"none"});
+        tnum.textContent = tr.num;
+        g.appendChild(tnum);
+        tr.numEl = tnum;
         g.addEventListener("click", (function(idx){ return function(){ if(!suppressClick){ followTrain(idx); } }; })(trains.length));
         gTrains.appendChild(g);
         tr.el = g; trains.push(tr); trainEls.push(g);
@@ -523,6 +533,7 @@
     var t = vnow();
     for (var i=0;i<trains.length;i++){
       var tr = trains[i], p = paths[tr.line];
+      if(tr.numEl){ tr.numEl.style.display = true ? "" : "none"; }
       if(!p || !tr.el) continue;
       var len = p.getTotalLength();
       var L = LINES[tr.line];
