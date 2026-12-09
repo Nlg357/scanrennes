@@ -151,6 +151,7 @@ const map=new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),"bottom-right");
 map.on("load",()=>{
+  window.__mapok=true; window.SHAPES=SHAPES;
   const feats=[];
   for(const k of Object.keys(SHAPES)){
     const line=k==="7-1001"?"a":"b";
@@ -448,6 +449,45 @@ document.addEventListener("change",e=>{
     return html;
   };
   load(); setInterval(load,60000);
+})();
+</script>
+<script>
+(function(){
+  function draw(){
+    if(window.__mapok) return;
+    var el=document.getElementById("map");
+    if(!el || !window.SHAPES || !window.STATIONS) return;
+    var W=el.clientWidth||window.innerWidth, H=el.clientHeight||window.innerHeight;
+    var S=window.SHAPES, ST=window.STATIONS;
+    var pts=[]; Object.keys(S).forEach(function(k){ S[k].forEach(function(c){ pts.push(c); }); });
+    var lo=Math.min.apply(null,pts.map(function(c){return c[0];})),
+        hi=Math.max.apply(null,pts.map(function(c){return c[0];})),
+        la=Math.min.apply(null,pts.map(function(c){return c[1];})),
+        ha=Math.max.apply(null,pts.map(function(c){return c[1];}));
+    var kx=Math.cos((la+ha)/2*Math.PI/180), spanX=(hi-lo)*kx, spanY=(ha-la), pad=26;
+    var sc=Math.min((W-2*pad)/spanX,(H-2*pad-40)/spanY);
+    var offX=(W-spanX*sc)/2, offY=(H-spanY*sc)/2;
+    function P(c){ return [offX+(c[0]-lo)*kx*sc, H-offY-(c[1]-la)*sc]; }
+    var o='<svg id="fb" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" style="position:absolute;inset:0;background:#0a0f16">';
+    o+='<text x="16" y="34" fill="#8fa3b8" font-size="12">Mode simplifié : la carte détaillée n\'a pas pu se charger</text>';
+    ["7-1001","7-1002"].forEach(function(k){
+      var col=k==="7-1001"?"#ff3547":"#16c784";
+      var d=S[k].map(function(c,i){var q=P(c);return (i?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1);}).join(" ");
+      o+='<path d="'+d+'" fill="none" stroke="#0a0f16" stroke-width="8" stroke-linecap="round"/>';
+      o+='<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="4.5" stroke-linecap="round"/>';
+    });
+    ["a","b"].forEach(function(l){
+      var col=l==="a"?"#ff3547":"#16c784";
+      ST[l].forEach(function(s){
+        var q=P([s[1],s[2]]);
+        o+='<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="3.6" fill="'+col+'" stroke="#fff" stroke-width="1.2"/>';
+      });
+    });
+    o+='</svg>';
+    el.insertAdjacentHTML("beforeend",o);
+  }
+  setTimeout(draw,7000);
+  window.addEventListener("error",function(){ setTimeout(draw,300); });
 })();
 </script>
 </body>
