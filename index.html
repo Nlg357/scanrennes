@@ -317,10 +317,10 @@
     ["Saint-Jacques – Gaîté", -1.70388, 48.09184]
   ];
 
-  var BLOCKS = {
-    a: ["607","608","379","378","603","560"],
-    b: ["081","625","744","630","628","739"]
-  };
+  // Numéros de parc réels du métro STAR : VAL 208 n°01 à 30 (ligne a), Cityval n°51 à 75 (ligne b)
+  var BLOCKS = {a:[], b:[]};
+  for(var nb=1; nb<=30; nb++) BLOCKS.a.push((nb<10?"0":"")+nb);
+  for(var nc=51; nc<=75; nc++) BLOCKS.b.push(""+nc);
 
   var RANK = {"Sainte-Anne":2,"Gares":2,"J.F. Kennedy":2,"La Poterie":2,"Cesson – Viasilva":2,"Saint-Jacques – Gaîté":2,
     "République":1,"Charles de Gaulle":1,"Pontchaillou":1,"Les Gayeulles":1,"Clemenceau":1,"Jules Ferry":1,"Villejean – Université":1};
