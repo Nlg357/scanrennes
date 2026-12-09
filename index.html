@@ -24,7 +24,7 @@
   .app{position:fixed;inset:0;overflow:hidden}
 
   /* map */
-  .mapwrap{position:absolute;inset:0;touch-action:none;cursor:grab;overflow:hidden;background:#0b1220}
+  .mapwrap{position:absolute;inset:0;touch-action:none;cursor:grab;overflow:hidden;background:#0b1220;perspective:1600px}
   html[data-theme="light"] .mapwrap{background:#dfe7ef}
   .mapwrap.grabbing{cursor:grabbing}
   .stage{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
@@ -350,7 +350,7 @@
   var svg = document.getElementById("overlay");
   var stage = document.getElementById("stage");
   var wrap = document.getElementById("mapwrap");
-  var state = { layers:{a:true,b:true,bike:false}, selected:null, follow:null, theme:"dark" };
+  var state = { layers:{a:true,b:true,bike:false}, selected:null, follow:null, theme:"dark", tilt:false };
   var view = {x:0,y:0,k:1};
   var stationsByName = {}, nodeById = {};
 
@@ -531,34 +531,73 @@
       var pt = p.getPointAtLength(len*f);
       var pt2 = p.getPointAtLength(Math.max(0, Math.min(len, len*f + (pos.fwd?3:-3))));
       var ang = Math.atan2(pt2.y-pt.y, pt2.x-pt.x) * 180/Math.PI + (pos.fwd?0:180);
-      tr.el.setAttribute("transform","translate("+pt.x.toFixed(1)+","+pt.y.toFixed(1)+") rotate("+ang.toFixed(1)+") scale("+(1/view.k).toFixed(3)+")");
+      tr.el.setAttribute("transform","translate("+pt.x.toFixed(1)+","+pt.y.toFixed(1)+") rotate("+ang.toFixed(1)+") scale("+(1/(view.k*(state.tilt?0.64:1))).toFixed(3)+")");
     }
   }
 
   function loop(){ position(); requestAnimationFrame(loop); }
 
   /* ---------- zoom / pan ---------- */
+  function flyTo(tx, ty, tk, ms){
+    var x0 = view.x, y0 = view.y, k0 = view.k, t0 = performance.now();
+    var x1 = wrap.clientWidth/2 - tx*tk, y1 = wrap.clientHeight/2 - ty*tk;
+    function frame(now){
+      var u = Math.min(1, (now - t0)/(ms || 620));
+      var e = 1 - Math.pow(1-u, 3);
+      view.k = k0 + (tk-k0)*e;
+      view.x = x0 + (x1-x0)*e;
+      view.y = y0 + (y1-y0)*e;
+      apply();
+      if(u < 1){ requestAnimationFrame(frame); }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function toggle3D(force){
+    var on = (typeof force === "boolean") ? force : !state.tilt;
+    if(on === state.tilt){ return; }
+    state.tilt = on;
+    var cx = (wrap.clientWidth/2 - view.x)/view.k;
+    var cy = (wrap.clientHeight/2 - view.y)/view.k;
+    view.k = on ? Math.min(view.k*1.85, 3.2) : view.k/1.85;
+    view.x = wrap.clientWidth/2 - cx*view.k;
+    view.y = wrap.clientHeight/2 - cy*view.k;
+    apply();
+    var b = document.getElementById("btn3d");
+    if(b){ b.classList.toggle("on", state.tilt); b.setAttribute("aria-pressed", state.tilt ? "true" : "false"); }
+    toast(state.tilt ? "Vue 3D" : "Vue à plat");
+  }
+
   function apply(){
     var vw = wrap.clientWidth, vh = wrap.clientHeight;
     var minX = vw - W*view.k, minY = vh - H*view.k;
     if(minX > 0){ view.x = minX/2; } else if(view.x < minX){ view.x = minX; } else if(view.x > 0){ view.x = 0; }
     if(minY > 0){ view.y = minY/2; } else if(view.y < minY){ view.y = minY; } else if(view.y > 0){ view.y = 0; }
-    stage.style.transform = "translate("+view.x.toFixed(2)+"px,"+view.y.toFixed(2)+"px) scale("+view.k.toFixed(4)+")";
+    var tf = "translate("+view.x.toFixed(2)+"px,"+view.y.toFixed(2)+"px) scale("+view.k.toFixed(4)+")";
+    if(state.tilt){
+      var ox2 = (vw/2 - view.x)/view.k, oy2 = (vh/2 - view.y)/view.k;
+      stage.style.transformOrigin = ox2.toFixed(0)+"px "+oy2.toFixed(0)+"px";
+      tf = "translate("+view.x.toFixed(2)+"px,"+(view.y + vh*0.09).toFixed(2)+"px) scale("+view.k.toFixed(4)+") rotateX(50deg)";
+    } else {
+      stage.style.transformOrigin = "0 0";
+    }
+    stage.style.transform = tf;
     syncScale();
   }
 
   function syncScale(){
+    var ek = view.k * (state.tilt ? 0.64 : 1);
     svg.style.setProperty("--k", view.k);
     for (var i=0;i<stopEls.length;i++){
-      stopEls[i].el.setAttribute("r", ((stopEls[i].hub?6:4.6)/view.k).toFixed(2));
-      stopEls[i].el.setAttribute("stroke-width", (2.4/view.k).toFixed(2));
+      stopEls[i].el.setAttribute("r", ((stopEls[i].hub?6:4.6)/ek).toFixed(2));
+      stopEls[i].el.setAttribute("stroke-width", (2.4/ek).toFixed(2));
     }
     for (var j=0;j<labelEls.length;j++){
       var L = labelEls[j];
-      L.el.style.fontSize = (12/view.k).toFixed(2)+"px";
-      L.el.setAttribute("x", (L.x + L.dx/view.k).toFixed(1));
-      L.el.setAttribute("y", (L.y + L.dy/view.k).toFixed(1));
-      L.el.setAttribute("stroke-width", (3.6/view.k).toFixed(2));
+      L.el.style.fontSize = (12/ek).toFixed(2)+"px";
+      L.el.setAttribute("x", (L.x + L.dx/ek).toFixed(1));
+      L.el.setAttribute("y", (L.y + L.dy/ek).toFixed(1));
+      L.el.setAttribute("stroke-width", (3.6/ek).toFixed(2));
       var minRank = view.k < 0.5 ? 2 : (view.k < 0.95 ? 1 : 0);
       L.el.style.display = L.rank >= minRank ? "" : "none";
     }
@@ -872,6 +911,22 @@
   index();
   draw();
   fit();
+
+  var zbtn = document.querySelector(".zoom button");
+  if(zbtn){
+    var b3 = document.createElement("button");
+    b3.className = zbtn.className;
+    b3.id = "btn3d";
+    b3.type = "button";
+    b3.textContent = "3D";
+    b3.setAttribute("aria-label", "Basculer la vue 3D");
+    b3.setAttribute("aria-pressed", "false");
+    b3.style.fontSize = "11px";
+    b3.style.fontWeight = "700";
+    b3.style.letterSpacing = ".02em";
+    b3.addEventListener("click", function(e){ e.stopPropagation(); toggle3D(); });
+    zbtn.parentNode.insertBefore(b3, zbtn.parentNode.firstChild);
+  }
 
   var pts = {}, pinch = null;
   wrap.addEventListener("pointerdown", function(e){ pts[e.pointerId] = {x:e.clientX, y:e.clientY}; });
