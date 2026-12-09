@@ -40,7 +40,7 @@
   .rail{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
   .rail-casing{stroke:rgba(6,10,18,.7);stroke-width:11;vector-effect:non-scaling-stroke;fill:none;stroke-linecap:round;stroke-linejoin:round}
   html[data-theme="light"] .rail-casing{stroke:rgba(255,255,255,.9)}
-  .stop{stroke:#fff;stroke-width:2.5}
+  .stop{stroke:#fff;stroke-width:2.5;cursor:pointer}
   .stop-hub{stroke:#dfe8ff;stroke-width:3}
   .lbl{font-size:12px;fill:#f2f6fc;paint-order:stroke;stroke:rgba(6,10,18,.85);stroke-width:4px;stroke-linejoin:round;pointer-events:none;letter-spacing:.01em}
   html[data-theme="light"] .lbl{fill:#0d1726;stroke:rgba(255,255,255,.95)}
@@ -198,6 +198,7 @@
   @media (max-width:900px){
     .veil{background:radial-gradient(140% 105% at 50% 45%, transparent 72%, rgba(0,0,0,.42) 100%)}
   }
+  #btn3d{display:none !important}
 </style>
 </head>
 <body>
@@ -716,6 +717,27 @@
   document.getElementById("fsExit").addEventListener("click", function(){ setFs(false); });
   document.addEventListener("fullscreenchange", function(){ setTimeout(fit, 140); });
   document.addEventListener("keydown", function(e){ if(e.key === "Escape" && fsActive()) setFs(false); });
+
+  var pinch = null;
+  wrap.addEventListener("touchstart", function(e){
+    if(e.touches.length === 2){
+      drag.on = false;
+      var a = e.touches[0], b = e.touches[1];
+      pinch = {d: Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY), k: view.k};
+    }
+  }, {passive:true});
+  wrap.addEventListener("touchmove", function(e){
+    if(e.touches.length === 2 && pinch){
+      e.preventDefault();
+      var a = e.touches[0], b = e.touches[1];
+      var d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+      if(d > 4){
+        var target = Math.max(0.35, Math.min(4, pinch.k * d / pinch.d));
+        zoomAt((a.clientX+b.clientX)/2, (a.clientY+b.clientY)/2, target / view.k);
+      }
+    }
+  }, {passive:false});
+  wrap.addEventListener("touchend", function(e){ if(e.touches.length < 2) pinch = null; }, {passive:true});
 
   document.getElementById("zin").addEventListener("click", function(){ zoomAt(innerWidth/2, innerHeight/2, 1.35); });
   document.getElementById("zout").addEventListener("click", function(){ zoomAt(innerWidth/2, innerHeight/2, 1/1.35); });
