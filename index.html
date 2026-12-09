@@ -353,7 +353,7 @@ document.addEventListener("change",e=>{
     L=l;
     var c=l==="a"?"#ff3547":"#16c784";
     var s="";
-    s+='<polygon points="64,6 76,6 70,18" fill="'+c+'"/>';
+    s+='<rect x="0" y="0" width="140" height="560" fill="transparent"/><polygon points="64,6 76,6 70,18" fill="'+c+'"/>';
     s+='<text x="70" y="15" fill="#8fa3b8" font-size="7" text-anchor="middle" opacity="0">.</text>';
     s+='<rect x="46" y="20" width="48" height="520" rx="16" fill="#111c28" stroke="'+c+'" stroke-width="2.5"/>';
     if(l==="a"){ s+='<line x1="46" y1="280" x2="94" y2="280" stroke="#4b5f75" stroke-width="4"/>'; }
@@ -381,7 +381,7 @@ document.addEventListener("change",e=>{
     document.getElementById("rmtitre").textContent="Rame - ligne "+l+(l==="a"?" (VAL 208)":" (Cityval)");
     document.getElementById("rmmut").textContent=l==="a"?"26,1 m - 2 voitures non communicantes - 3 portes par face":"22,4 m - 2 voitures communicantes - 3 portes par face";
     document.getElementById("rmpos").textContent="Touche ta place";
-    document.getElementById("rmcar").textContent="Voiture 1 ou 2";
+    document.getElementById("rmcar").textContent="Voiture A (avant) ou B (arriere)";
   }
   function place(e){
     var r=svg.getBoundingClientRect();
@@ -393,8 +393,8 @@ document.addEventListener("change",e=>{
     var zone=f<0.34?"vers l'avant":(f<0.67?"au milieu":"vers l'arriere");
     var m=document.getElementById("rmmark");
     if(m){ m.style.display=""; m.querySelectorAll("circle").forEach(function(c){ c.setAttribute("cy",y); }); }
-    document.getElementById("rmpos").textContent="Voiture "+car+", "+zone;
-    document.getElementById("rmcar").textContent=(L==="a"?"Voiture "+(car===1?"A":"B"):"Voiture "+(car===1?"A":"B"))+" - porte la plus proche a "+(f<0.34?"l'avant":(f<0.67?"mi-longueur":"l'arriere"));
+    document.getElementById("rmpos").textContent="Voiture "+(car===1?"A":"B")+", "+zone;
+    document.getElementById("rmcar").textContent=(car===1?"1re":"2e")+" voiture depuis l'avant - porte la plus proche : "+(f<0.34?"avant":(f<0.67?"milieu":"arriere"));
   }
   svg.addEventListener("click",place);
   svg.addEventListener("touchstart",function(e){ if(e.touches[0]) place(e.touches[0]); },{passive:true});
@@ -402,7 +402,7 @@ document.addEventListener("change",e=>{
   document.getElementById("rmA").addEventListener("click",function(){ open("a"); });
   document.getElementById("rmB").addEventListener("click",function(){ open("b"); });
   document.getElementById("rmclose").addEventListener("click",function(){ box.classList.remove("on"); });
-  box.addEventListener("click",function(e){ if(e.target===box) box.classList.remove("on"); });
+  document.addEventListener("keydown",function(e){ if(e.key==="Escape") box.classList.remove("on"); });
 })();
 </script>
 </body>
