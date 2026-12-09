@@ -7,25 +7,20 @@ Carte du métro STAR de Rennes en un seul fichier HTML, publiée sur GitHub Page
 
 - **Ligne a** (VAL 208, rames 01 à 30) : J.F. Kennedy ↔ La Poterie, 15 stations.
 - **Ligne b** (Cityval, rames 51 à 75) : Saint-Jacques – Gaîté ↔ Cesson – Viasilva, 15 stations.
-- Fond de carte OpenStreetMap assemblé en une image, zoomable jusqu'à 1,6×.
-- Position des rames estimée d'après les horaires théoriques STAR : une rame toutes les 85 s sur la a, 135 s sur la b.
-- Numéros de rame : numérotation réelle du parc, affectation estimée.
+- Fond de carte vectoriel MapLibre GL (OpenFreeMap, données OpenStreetMap), net à tous les zooms.
+- Tracés issus du GTFS STAR, projetés en coordonnées réelles : les lignes suivent le corridor existant.
+- Rames animées le long des tracés, avec les numéros de parc réels du réseau.
 
 ## Limites connues
 
-- Ce n'est pas un flux temps réel officiel : les positions sont calculées, pas reçues de Keolis.
-- Le flux GTFS-RT `vehicle-position` de STAR ne publie pas les numéros de rame du métro.
-- Le fond de carte est une image raster : au-delà de 1,6× il se pixellise.
-- Tout tient dans `index.html` (environ 700 Ko), image comprise, sans dépendance externe.
-
-## Utilisation
-
-Ouvrir l'adresse, ou télécharger `index.html` et l'ouvrir dans un navigateur : la page fonctionne hors ligne.
+- Les positions sont estimées d'après les horaires théoriques STAR (une rame toutes les 85 s sur la a, 135 s sur la b) : ce n'est pas un flux temps réel officiel.
+- Le flux GTFS-RT `vehicle-position` de STAR ne publie pas les numéros de rame du métro : l'affectation rame ↔ position est estimée.
+- La page charge MapLibre GL et le style OpenFreeMap depuis un CDN : une connexion est nécessaire au premier affichage.
 
 ## Sources
 
 - Tracés et horaires : GTFS STAR, data.explore.star.fr.
-- Fond de carte : © OpenStreetMap contributors (ODbL).
+- Fond de carte : © OpenStreetMap contributors (ODbL), tuiles OpenFreeMap / OpenMapTiles.
 - Numérotation du parc : Wikipédia, Matériel roulant du métro de Rennes.
 
 ## Licence
