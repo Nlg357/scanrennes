@@ -181,7 +181,7 @@ map.on("load",()=>{
     Object.keys(srcs).forEach(function(k){ if(!vecSrc&&srcs[k].type==="vector") vecSrc=k; });
     if(vecSrc){
       map.addLayer({id:"b3d",type:"fill-extrusion",source:vecSrc,"source-layer":"building",layout:{visibility:"none"},
-        paint:{"fill-extrusion-color":"#3a4a5e","fill-extrusion-height":["coalesce",["get","render_height"],12],
+        paint:{"fill-extrusion-color":"#3a4a5e","fill-extrusion-height":["coalesce",["get","render_height"],18],
         "fill-extrusion-base":["coalesce",["get","render_min_height"],0],"fill-extrusion-opacity":0.82}},"lignes-c");
     }
     var vols={type:"FeatureCollection",features:[]};
@@ -196,11 +196,18 @@ map.on("load",()=>{
     var aerOn=false,tdOn=false;
     var ba=document.getElementById("aerial"),bt=document.getElementById("td");
     function setAerial(v){ aerOn=v; ba.classList.toggle("on",v);
-      map.setLayoutProperty("sat","visibility",v?"visible":"none");
-      baseIds.forEach(function(id){ try{map.setLayoutProperty(id,"visibility",v?"none":"visible");}catch(e){} }); }
+      if(v){
+        map.setLayoutProperty("sat","visibility","visible");
+        map.once("idle",function(){ if(!aerOn) return;
+          baseIds.forEach(function(id){ try{map.setLayoutProperty(id,"visibility","none");}catch(e){} }); });
+      } else {
+        baseIds.forEach(function(id){ try{map.setLayoutProperty(id,"visibility","visible");}catch(e){} });
+        map.setLayoutProperty("sat","visibility","none");
+      } }
     function set3D(v){ tdOn=v; bt.classList.toggle("on",v);
       ["b3d","vol"].forEach(function(id){ if(map.getLayer(id)) map.setLayoutProperty(id,"visibility",v?"visible":"none"); });
-      map.easeTo({pitch:v?55:0,bearing:v?-17:0,duration:600}); }
+      if(v && map.getZoom()<13.2) map.easeTo({pitch:55,bearing:-17,zoom:14,duration:800});
+      else map.easeTo({pitch:v?55:0,bearing:v?-17:0,duration:600}); }
     if(ba) ba.addEventListener("click",function(){ setAerial(!aerOn); });
     if(bt) bt.addEventListener("click",function(){ set3D(!tdOn); });
   }catch(e){ console.warn("vues",e); }
