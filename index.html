@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ScanRennes · le métro de Rennes en direct</title>
-<meta name="description" content="ScanRennes suit en direct les rames du métro STAR de Rennes sur un fond de carte OpenStreetMap : lignes a et b, 28 stations, horaires et numéros de rame.">
+<meta name="description" content="ScanRennes suit en direct les rames du métro STAR de Rennes sur un fond de carte OpenStreetMap : lignes a et b, 28 stations, horaires réels et position des rames.">
 <meta name="theme-color" content="#0a0f16">
 <link rel="canonical" href="https://nlg357.github.io/scanrennes/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0f16'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23ff3547' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ScanRennes">
 <meta property="og:title" content="ScanRennes — le métro de Rennes en direct">
-<meta property="og:description" content="Les rames du métro STAR en temps réel sur le vrai plan de Rennes : lignes a et b, 28 stations, numéros de rame.">
+<meta property="og:description" content="Les rames du métro STAR en temps réel sur le vrai plan de Rennes : lignes a et b, 28 stations, horaires réels.">
 <meta property="og:url" content="https://nlg357.github.io/scanrennes/">
 <meta property="og:image" content="https://nlg357.github.io/scanrennes/og-cover.jpg">
 <meta property="og:image:width" content="1200">
@@ -132,7 +132,7 @@ hr{border:0;border-top:1px solid var(--line);margin:11px 0}
   </div>
   <div class="note" id="res"></div>
   <hr>
-  <div class="note">Positions estimées d'après les horaires théoriques STAR. Touche une station ou une rame pour le détail.</div>
+  <div class="note">Positions estimées d'après les horaires STAR. <span id="liveflag">chargement du temps réel…</span> Touche une station ou une rame pour le détail.</div>
 </aside>
 <script>
 const LIGNES={
@@ -181,15 +181,15 @@ map.on("load",()=>{
     paint:{"circle-radius":["interpolate",["linear"],["zoom"],11,4.5,15,7],"circle-color":["get","couleur"],
       "circle-stroke-color":"#fff","circle-stroke-width":1.4}});
   map.addLayer({id:"rames-n",type:"symbol",source:"rames",minzoom:12,
-    layout:{"text-field":["get","num"],"text-size":11,"text-offset":[0,-1.5],"text-anchor":"bottom",
+    layout:{"text-field":"","text-size":11,"text-offset":[0,-1.5],"text-anchor":"bottom",
       "text-font":["Noto Sans Regular"]},
     paint:{"text-color":"#fff","text-halo-color":"#0a0f16","text-halo-width":1.5}});
   map.on("click","st",e=>{const p=e.features[0].properties;
     new maplibregl.Popup({offset:10}).setLngLat(e.features[0].geometry.coordinates)
-      .setHTML('<div class="pop"><b>'+esc(p.nom)+'</b><span>Ligne '+p.line+'</span></div>').addTo(map);});
+      .setHTML('<div class="pop"><b>'+esc(p.nom)+'</b><span>Ligne '+p.line+'</span>'+(window.liveFor?window.liveFor(p.nom,p.line):"")+'</div>').addTo(map);});
   map.on("click","rames",e=>{const p=e.features[0].properties;
     new maplibregl.Popup({offset:10}).setLngLat(e.features[0].geometry.coordinates)
-      .setHTML('<div class="pop"><b>Rame '+esc(p.num)+'</b><span>Ligne '+p.line+' · '+esc(p.dir)+'</span></div>').addTo(map);});
+      .setHTML('<div class="pop"><b>Rame ligne '+esc(p.line)+'</b><span>vers '+esc(p.dest)+'</span></div>').addTo(map);});
   ["st","rames"].forEach(l=>{map.on("mouseenter",l,()=>map.getCanvas().style.cursor="pointer");
     map.on("mouseleave",l,()=>map.getCanvas().style.cursor="");});
   // vues
@@ -269,7 +269,8 @@ function animate(){
       const f=dir===0?phase*2:(1-phase)*2;
       const c=at(SHAPES[key],GEO[key],f);
       const num=BLOCKS[l][(i+Math.floor(s/300))%BLOCKS[l].length];
-      feats.push({type:"Feature",properties:{num,line:l,couleur:LIGNES[l].couleur,
+      const sts=STATIONS[l]; const dest=dir===0?sts[sts.length-1][0]:sts[0][0];
+      feats.push({type:"Feature",properties:{num,line:l,couleur:LIGNES[l].couleur,dest:dest,
         dir:dir===0?"aller":"retour"},geometry:{type:"Point",coordinates:c}});
       n++;
     }
@@ -403,6 +404,50 @@ document.addEventListener("change",e=>{
   document.getElementById("rmB").addEventListener("click",function(){ open("b"); });
   document.getElementById("rmclose").addEventListener("click",function(){ box.classList.remove("on"); });
   document.addEventListener("keydown",function(e){ if(e.key==="Escape") box.classList.remove("on"); });
+})();
+</script>
+<script>
+(function(){
+  var LIVE={};
+  function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[\u2013\u2014-]/g,"-").replace(/\s+/g," ").trim();}
+  function hm(t){return t?t.slice(11,16):"";}
+  function load(){
+    fetch("https://data.explore.star.fr/api/explore/v2.1/catalog/datasets/tco-metro-circulation-deux-prochains-passages-tr/records?limit=100")
+      .then(function(r){return r.json();}).then(function(j){
+        var L={};
+        (j.results||[]).forEach(function(r){
+          var l=(r.nomcourtligne||"").toLowerCase();
+          if(l!=="a"&&l!=="b") return;
+          var k=l+"|"+norm(r.nomarret);
+          if(!L[k]) L[k]=[];
+          if(r.arriveefirsttrain) L[k].push({t:r.arriveefirsttrain,d:r.destination});
+          if(r.arriveesecondtrain) L[k].push({t:r.arriveesecondtrain,d:r.destination});
+        });
+        LIVE=L;
+        var f=document.getElementById("liveflag");
+        if(f){ f.textContent="horaires temps réel STAR"; f.style.color="#16c784"; }
+      }).catch(function(){
+        var f=document.getElementById("liveflag");
+        if(f){ f.textContent="horaires théoriques (temps réel indisponible)"; }
+      });
+  }
+  window.liveFor=function(nom,line){
+    var a=LIVE[line+"|"+norm(nom)];
+    if(!a||!a.length) return "";
+    a.sort(function(x,y){return x.t<y.t?-1:1;});
+    var out={},order=[];
+    a.forEach(function(e){
+      var d=e.d||"?";
+      if(!out[d]){out[d]=[];order.push(d);}
+      if(out[d].length<2) out[d].push(hm(e.t));
+    });
+    var html='<span style="display:block;margin-top:6px;color:#8fa3b8;font-size:11px">Temps réel STAR</span>';
+    order.slice(0,2).forEach(function(d){
+      html+='<span style="display:block;font-size:11.5px">vers '+d+' : '+out[d].join(" · ")+'</span>';
+    });
+    return html;
+  };
+  load(); setInterval(load,60000);
 })();
 </script>
 </body>
