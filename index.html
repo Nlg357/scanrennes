@@ -226,9 +226,9 @@ document.addEventListener("change",e=>{
   var adj={}; nodes.forEach(function(n){adj[n.id]=[];});
   ["a","b"].forEach(function(l){ for(var i=0;i<S[l].length-1;i++){
     var x=l+":"+i,y=l+":"+(i+1);
-    adj[x].push({to:y,w:60,line:l}); adj[y].push({to:x,w:60,line:l}); }});
+    adj[x].push({to:y,w:105,line:l}); adj[y].push({to:x,w:105,line:l}); }});
   Object.keys(byName).forEach(function(k){ var g=byName[k];
-    for(var i=0;i<g.length;i++)for(var j=0;j<g.length;j++) if(i!==j) adj[g[i].id].push({to:g[j].id,w:180,line:g[j].line}); });
+    for(var i=0;i<g.length;i++)for(var j=0;j<g.length;j++) if(i!==j) adj[g[i].id].push({to:g[j].id,w:240,line:g[j].line}); });
   function route(a,b){
     var st=byName[a]||[],en=byName[b]||[]; if(!st.length||!en.length) return null;
     var dist={},prev={},done={};
