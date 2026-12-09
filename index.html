@@ -61,6 +61,9 @@ hr{border:0;border-top:1px solid var(--line);margin:11px 0}
 .itin select{background:#0d141d;border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:8px 9px;font-size:13px;outline:none}
 .itin button{background:#22303f;border:1px solid #2f4055;border-radius:8px;color:var(--ink);padding:9px;font-size:13px;font-weight:600;cursor:pointer}
 .itin button:hover{background:#2a3a4d}
+.toggles{display:flex;gap:7px;margin-bottom:6px}
+.chip{flex:1;background:#0d141d;border:1px solid var(--line);border-radius:8px;color:var(--muted);padding:8px;font-size:12.5px;cursor:pointer}
+.chip.on{background:#22303f;border-color:#3a4d64;color:var(--ink)}
 #res b{color:var(--ink)}
 .note{color:var(--muted);font-size:11.5px;line-height:1.5}
 .maplibregl-popup-content{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-size:12.5px;box-shadow:0 12px 34px rgba(0,0,0,.5)}
@@ -93,6 +96,12 @@ hr{border:0;border-top:1px solid var(--line);margin:11px 0}
   <label class="line"><span class="badge" style="background:#16c784">b</span>
     <span class="ln"><b>Saint-Jacques ↔ Cesson</b><span id="db">—</span></span>
     <span class="sw on"><input type="checkbox" data-line="b" checked></span></label>
+  <hr>
+  <h2>Affichage</h2>
+  <div class="toggles">
+    <button class="chip" id="aerial">Vue aerienne</button>
+    <button class="chip" id="td">Vue 3D</button>
+  </div>
   <hr>
   <h2>Itineraire</h2>
   <div class="itin">
@@ -162,6 +171,39 @@ map.on("load",()=>{
       .setHTML('<div class="pop"><b>Rame '+esc(p.num)+'</b><span>Ligne '+p.line+' · '+esc(p.dir)+'</span></div>').addTo(map);});
   ["st","rames"].forEach(l=>{map.on("mouseenter",l,()=>map.getCanvas().style.cursor="pointer");
     map.on("mouseleave",l,()=>map.getCanvas().style.cursor="");});
+  // vues
+  try{
+    map.addSource("sat",{type:"raster",tiles:["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],tileSize:256,maxzoom:18,attribution:"Esri, Maxar, Earthstar Geographics"});
+    map.addLayer({id:"sat",type:"raster",source:"sat",layout:{visibility:"none"}},"lignes-c");
+    var baseIds=map.getStyle().layers.map(function(l){return l.id;}).filter(function(id){return ["sat","lignes-c","lignes-l","st","st-t","rames","rames-n"].indexOf(id)<0;});
+    var vecSrc=null;
+    var srcs=map.getStyle().sources||{};
+    Object.keys(srcs).forEach(function(k){ if(!vecSrc&&srcs[k].type==="vector") vecSrc=k; });
+    if(vecSrc){
+      map.addLayer({id:"b3d",type:"fill-extrusion",source:vecSrc,"source-layer":"building",layout:{visibility:"none"},
+        paint:{"fill-extrusion-color":"#3a4a5e","fill-extrusion-height":["coalesce",["get","render_height"],12],
+        "fill-extrusion-base":["coalesce",["get","render_min_height"],0],"fill-extrusion-opacity":0.82}},"lignes-c");
+    }
+    var vols={type:"FeatureCollection",features:[]};
+    ["a","b"].forEach(function(l){ STATIONS[l].forEach(function(s){
+      var d=0.00022,x=s[1],y=s[2];
+      vols.features.push({type:"Feature",properties:{line:l},geometry:{type:"Polygon",coordinates:[[[x-d,y-d],[x+d,y-d],[x+d,y+d],[x-d,y+d],[x-d,y-d]]]}});
+    });});
+    map.addSource("vol",{type:"geojson",data:vols});
+    map.addLayer({id:"vol",type:"fill-extrusion",source:"vol",layout:{visibility:"none"},
+      paint:{"fill-extrusion-color":["match",["get","line"],"a","#ff3547","b","#16c784","#888"],
+      "fill-extrusion-height":26,"fill-extrusion-base":0,"fill-extrusion-opacity":0.9}});
+    var aerOn=false,tdOn=false;
+    var ba=document.getElementById("aerial"),bt=document.getElementById("td");
+    function setAerial(v){ aerOn=v; ba.classList.toggle("on",v);
+      map.setLayoutProperty("sat","visibility",v?"visible":"none");
+      baseIds.forEach(function(id){ try{map.setLayoutProperty(id,"visibility",v?"none":"visible");}catch(e){} }); }
+    function set3D(v){ tdOn=v; bt.classList.toggle("on",v);
+      ["b3d","vol"].forEach(function(id){ if(map.getLayer(id)) map.setLayoutProperty(id,"visibility",v?"visible":"none"); });
+      map.easeTo({pitch:v?55:0,bearing:v?-17:0,duration:600}); }
+    if(ba) ba.addEventListener("click",function(){ setAerial(!aerOn); });
+    if(bt) bt.addEventListener("click",function(){ set3D(!tdOn); });
+  }catch(e){ console.warn("vues",e); }
   animate();
 });
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
