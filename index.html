@@ -172,7 +172,9 @@ function animate(){
   const now=Date.now(); const s=(now-t0)/1000;
   document.getElementById("clock").textContent=new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
   const feats=[]; let n=0;
+  const onL=new Set(Array.prototype.map.call(document.querySelectorAll("aside input:checked"),function(i){return i.dataset.line;}));
   for(const l of ["a","b"]){
+    if(!onL.has(l)) continue;
     const key=l==="a"?"7-1001":"7-1002"; const hw=LIGNES[l].headway;
     const dur=LIGNES[l].duree; const nb=Math.max(2,Math.round(dur/hw));
     for(let i=0;i<nb;i++){
@@ -195,7 +197,7 @@ document.addEventListener("change",e=>{
   if(!e.target.dataset.line) return;
   const on=[...document.querySelectorAll("aside input:checked")].map(i=>i.dataset.line);
   const f=["any"].concat(on.map(function(l){return ["==",["get","line"],l];}));
-  map.setFilter("lignes",f);map.setFilter("lignes-c",f);map.setFilter("st",f);map.setFilter("st-t",f);
+  map.setFilter("lignes-l",f);map.setFilter("lignes-c",f);map.setFilter("st",f);map.setFilter("st-t",f);
 });
 </script>
 </body>
