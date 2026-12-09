@@ -57,6 +57,11 @@ h2{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--mu
 .sw.on::after{transform:translateX(13px)}
 .sw:has(input:checked)::after{transform:translateX(13px)}
 hr{border:0;border-top:1px solid var(--line);margin:11px 0}
+.itin{display:flex;flex-direction:column;gap:7px;margin-bottom:8px}
+.itin select{background:#0d141d;border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:8px 9px;font-size:13px;outline:none}
+.itin button{background:#22303f;border:1px solid #2f4055;border-radius:8px;color:var(--ink);padding:9px;font-size:13px;font-weight:600;cursor:pointer}
+.itin button:hover{background:#2a3a4d}
+#res b{color:var(--ink)}
 .note{color:var(--muted);font-size:11.5px;line-height:1.5}
 .maplibregl-popup-content{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-size:12.5px;box-shadow:0 12px 34px rgba(0,0,0,.5)}
 .maplibregl-popup-tip{border-top-color:var(--panel)!important;border-bottom-color:var(--panel)!important}
@@ -89,6 +94,14 @@ hr{border:0;border-top:1px solid var(--line);margin:11px 0}
     <span class="ln"><b>Saint-Jacques ↔ Cesson</b><span id="db">—</span></span>
     <span class="sw on"><input type="checkbox" data-line="b" checked></span></label>
   <hr>
+  <h2>Itineraire</h2>
+  <div class="itin">
+    <select id="dep"></select>
+    <select id="arr"></select>
+    <button id="calc">Calculer</button>
+  </div>
+  <div class="note" id="res"></div>
+  <hr>
   <div class="note">Positions estimées d'après les horaires théoriques STAR. Touche une station ou une rame pour le détail.</div>
 </aside>
 <script>
@@ -100,6 +113,7 @@ const SHAPES={"7-1001":[[-1.71219,48.12131],[-1.70906,48.12127],[-1.70745,48.121
 const STATIONS={"a":[["J.F. Kennedy",-1.71094,48.1213],["Villejean – Université",-1.70388,48.1212],["Pontchaillou",-1.69335,48.12154],["Anatole France",-1.68753,48.11805],["Sainte-Anne",-1.68048,48.11445],["République",-1.67922,48.10967],["Charles de Gaulle",-1.67711,48.10547],["Gares",-1.67225,48.10378],["Jacques Cartier",-1.67551,48.09757],["Clemenceau",-1.67448,48.09356],["Henri Fréville",-1.67486,48.08758],["Italie",-1.66765,48.08652],["Triangle",-1.66052,48.0864],["Le Blosne",-1.65429,48.0877],["La Poterie",-1.64451,48.08745]],"b":[["Cesson – Viasilva",-1.62025,48.13143],["Atalante",-1.62826,48.12712],["Beaulieu – Université",-1.63941,48.12207],["Joliot-Curie",-1.65147,48.12429],["Les Gayeulles",-1.65787,48.12941],["Gros-Chêne",-1.66449,48.12507],["Jules Ferry",-1.67092,48.11866],["Sainte-Anne",-1.67993,48.11462],["Saint-Germain",-1.67612,48.11052],["Gares",-1.67229,48.1042],["Colombier",-1.68231,48.10588],["Mabilais",-1.69292,48.10508],["Cleunay",-1.70642,48.10081],["La Courrouze",-1.69831,48.09631],["Saint-Jacques – Gaîté",-1.70388,48.09184]]};
 const BLOCKS={a:Array.from({length:30},(_,i)=>String(i+1).padStart(2,"0")),
               b:Array.from({length:25},(_,i)=>String(i+51))};
+window.STATIONS=STATIONS;
 const map=new maplibregl.Map({
   container:"map",style:"https://tiles.openfreemap.org/styles/dark",
   center:[-1.6775,48.1085],zoom:12.4,minZoom:11,maxZoom:17.5,
@@ -203,5 +217,51 @@ document.addEventListener("change",e=>{
   map.setFilter("lignes-l",f);map.setFilter("lignes-c",f);map.setFilter("st",f);map.setFilter("st-t",f);
 });
 </script>
-</body>
+<script>
+(function(){
+  var S=window.STATIONS; if(!S) return;
+  var nodes=[],byName={};
+  ["a","b"].forEach(function(l){ S[l].forEach(function(st,i){
+    var n={name:st[0],line:l,id:l+":"+i}; nodes.push(n); (byName[st[0]]=byName[st[0]]||[]).push(n); });});
+  var adj={}; nodes.forEach(function(n){adj[n.id]=[];});
+  ["a","b"].forEach(function(l){ for(var i=0;i<S[l].length-1;i++){
+    var x=l+":"+i,y=l+":"+(i+1);
+    adj[x].push({to:y,w:60,line:l}); adj[y].push({to:x,w:60,line:l}); }});
+  Object.keys(byName).forEach(function(k){ var g=byName[k];
+    for(var i=0;i<g.length;i++)for(var j=0;j<g.length;j++) if(i!==j) adj[g[i].id].push({to:g[j].id,w:180,line:g[j].line}); });
+  function route(a,b){
+    var st=byName[a]||[],en=byName[b]||[]; if(!st.length||!en.length) return null;
+    var dist={},prev={},done={};
+    nodes.forEach(function(n){dist[n.id]=1e9;}); st.forEach(function(s){dist[s.id]=0;});
+    for(var k=0;k<nodes.length;k++){
+      var best=null,bd=1e9;
+      nodes.forEach(function(n){if(!done[n.id]&&dist[n.id]<bd){bd=dist[n.id];best=n;}});
+      if(!best||bd===1e9) break; done[best.id]=1;
+      adj[best.id].forEach(function(e){var nd=bd+e.w; if(nd<dist[e.to]){dist[e.to]=nd;prev[e.to]=best.id;}});
+    }
+    var end=null,be=1e9; en.forEach(function(e){if(dist[e.id]<be){be=dist[e.id];end=e;}});
+    if(!end||be===1e9) return null;
+    var path=[],cur=end.id; while(cur){path.unshift(cur); cur=prev[cur];}
+    var segs=[],line=path[0].split(":")[0],count=0;
+    for(var i=1;i<path.length;i++){ var l=path[i].split(":")[0];
+      if(l!==line){segs.push({line:line,hops:count}); line=l; count=0;} count++; }
+    segs.push({line:line,hops:count});
+    return {min:Math.round(be/60),segs:segs};
+  }
+  var dep=document.getElementById("dep"),arr=document.getElementById("arr");
+  if(!dep||!arr) return;
+  var names=Object.keys(byName).sort(function(a,b){return a.localeCompare(b,"fr");});
+  var html=names.map(function(n){return "<option>"+n+"</option>";}).join("");
+  dep.innerHTML=html; arr.innerHTML=html;
+  arr.selectedIndex=Math.min(5,names.length-1);
+  document.getElementById("calc").addEventListener("click",function(){
+    var out=document.getElementById("res");
+    if(dep.value===arr.value){out.textContent="Choisis deux stations differentes.";return;}
+    var r=route(dep.value,arr.value);
+    if(!r){out.textContent="Pas de trajet direct.";return;}
+    var txt=r.segs.map(function(s){return "ligne "+s.line+" ("+s.hops+" arrets)";}).join(" puis ");
+    out.innerHTML="<b>"+r.min+" min</b> - "+txt;
+  });
+})();
+</script></body>
 </html>
