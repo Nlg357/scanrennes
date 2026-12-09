@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rennes 3D - conduite</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0a0f16;color:#e8eef6;
+  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0}
+#hud{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));
+  display:flex;align-items:flex-end;gap:14px;pointer-events:none;z-index:5;
+  background:linear-gradient(0deg,rgba(6,10,16,.85),rgba(6,10,16,0))}
+.gauge{pointer-events:none;min-width:118px}
+.gauge b{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.gauge span{font-size:11px;color:#8fa3b8;display:block;letter-spacing:.12em;text-transform:uppercase}
+.pad{margin-left:auto;display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:8px;pointer-events:auto}
+.pad button{background:rgba(20,30,42,.9);border:1px solid #26374a;color:#dbe7f5;border-radius:14px;
+  font-size:18px;-webkit-user-select:none;user-select:none;touch-action:none}
+.pad button:active{background:#24384d}
+#top{position:fixed;top:0;left:0;right:0;z-index:6;display:flex;align-items:center;gap:10px;
+  padding:12px 14px;pointer-events:none;background:linear-gradient(180deg,rgba(10,15,22,.9),rgba(10,15,22,0))}
+.mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#1b2432;
+  border:1px solid #2a3648;font-weight:700;font-size:13px}
+#top b{font-size:15px}
+#top small{display:block;color:#8fa3b8;font-size:11px}
+#car{width:46px;height:46px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55))}
+#hint{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:7;background:rgba(12,18,26,.92);
+  border:1px solid #26374a;border-radius:16px;padding:16px 18px;max-width:300px;font-size:13px;line-height:1.5;
+  transition:opacity .5s}
+#hint b{display:block;margin-bottom:6px;font-size:14px}
+#hint .k{display:inline-block;background:#1c2a3a;border:1px solid #2c3f55;border-radius:6px;padding:1px 6px;font-size:11px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+  <div class="mark">R</div>
+  <div><b>Rennes 3D</b><small>mode conduite · flèches ou boutons</small></div>
+</div>
+<div id="hint"><b>Prends le volant</b>Flèches ou ZQSD pour rouler, gauche/droite pour tourner. Sur téléphone, utilise les boutons en bas. <span class="k">Échap</span> pour revenir au centre.</div>
+<div id="hud">
+  <div class="gauge"><b id="spd">0</b><span>km/h</span></div>
+  <div class="pad">
+    <button data-k="left">◀</button>
+    <button data-k="up">▲</button>
+    <button data-k="right">▶</button>
+    <button data-k="none" style="visibility:hidden"></button>
+    <button data-k="down">▼</button>
+    <button data-k="none2" style="visibility:hidden"></button>
+  </div>
+</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script>
+(function(){
+  var start=[-1.6778,48.1114];
+  var map=new maplibregl.Map({
+    container:"map",style:"https://tiles.openfreemap.org/styles/dark",
+    center:start,zoom:16.4,pitch:74,bearing:0,antialias:true,
+    attributionControl:false
+  });
+  var carEl=document.createElement("div");
+  carEl.innerHTML='<svg id="car" viewBox="0 0 48 48"><g><rect x="16" y="6" width="16" height="34" rx="6" fill="#ff3547"/><rect x="19" y="10" width="10" height="9" rx="3" fill="#0e1622"/><rect x="19" y="28" width="10" height="7" rx="2" fill="#0e1622"/><rect x="12" y="13" width="4" height="7" rx="2" fill="#0a0f16"/><rect x="32" y="13" width="4" height="7" rx="2" fill="#0a0f16"/><rect x="12" y="27" width="4" height="7" rx="2" fill="#0a0f16"/><rect x="32" y="27" width="4" height="7" rx="2" fill="#0a0f16"/></g></svg>';
+  var marker=new maplibregl.Marker({element:carEl.firstChild,anchor:"center"}).setLngLat(start).addTo(map);
+
+  var pos=start.slice(), heading=0, speed=0;
+  var keys={};
+  var maxKmh=95, accel=9, brake=14, drag=0.6;
+
+  window.addEventListener("keydown",function(e){
+    keys[e.key.toLowerCase()]=true;
+    if(["arrowup","arrowdown","arrowleft","arrowright"," "].indexOf(e.key.toLowerCase())>=0) e.preventDefault();
+    if(e.key==="Escape"){ pos=start.slice(); heading=0; speed=0; }
+  });
+  window.addEventListener("keyup",function(e){ keys[e.key.toLowerCase()]=false; });
+
+  document.querySelectorAll(".pad button").forEach(function(b){
+    var k=b.getAttribute("data-k");
+    if(k==="none"||k==="none2") return;
+    var on=function(e){ e.preventDefault(); keys[k]=true; };
+    var off=function(e){ e.preventDefault(); keys[k]=false; };
+    b.addEventListener("touchstart",on,{passive:false});
+    b.addEventListener("touchend",off,{passive:false});
+    b.addEventListener("mousedown",on);
+    b.addEventListener("mouseup",off);
+    b.addEventListener("mouseleave",off);
+  });
+
+  function on(l){ return keys[l]||keys[l==="up"?"arrowup":l==="down"?"arrowdown":l==="left"?"arrowleft":"arrowright"]; }
+
+  map.on("load",function(){
+    try{
+      var style=map.getStyle();
+      var src=null;
+      for(var k in style.sources){ if(style.sources[k].type==="vector"){ src=k; break; } }
+      if(src){
+        map.addLayer({
+          id:"ville-3d",type:"fill-extrusion",source:src,"source-layer":"building",minzoom:13,
+          paint:{"fill-extrusion-color":["interpolate",["linear"],["coalesce",["get","render_height"],14],0,"#1a2433",60,"#2a3a4f",120,"#3b5068"],
+            "fill-extrusion-height":["coalesce",["get","render_height"],14],
+            "fill-extrusion-base":0,
+            "fill-extrusion-opacity":0.92}
+        });
+      }
+    }catch(err){}
+    setTimeout(function(){ var h=document.getElementById("hint"); if(h){ h.style.opacity=0; setTimeout(function(){h.remove();},600); } },5200);
+  });
+
+  var last=performance.now();
+  function tick(now){
+    var dt=Math.min(0.05,(now-last)/1000); last=now;
+    var kmh=speed*3.6;
+    if(on("up")) speed+=accel*dt;
+    else if(on("down")) speed-=brake*dt;
+    else speed-=Math.min(speed,drag*dt*(speed>0?1:0))*dt*3;
+    if(speed<0) speed=0;
+    if(speed>maxKmh/3.6) speed=maxKmh/3.6;
+
+    var steer=0;
+    if(on("left")) steer-=1;
+    if(on("right")) steer+=1;
+    if(speed>0.2) heading += steer*dt*(28+kmh*0.55);
+
+    var rad=heading*Math.PI/180;
+    var dn=Math.cos(rad)*speed*dt, de=Math.sin(rad)*speed*dt;
+    pos[1]+=dn/111320;
+    pos[0]+=de/(111320*Math.cos(pos[1]*Math.PI/180));
+
+    marker.setLngLat(pos);
+    map.jumpTo({center:pos,bearing:heading,pitch:74,zoom:Math.max(15.4,16.6- kmh/260)});
+    document.getElementById("spd").textContent=Math.round(kmh);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
